@@ -333,10 +333,11 @@ textarea.sinput{min-height:110px;resize:vertical;line-height:1.8}
           <button id="btnHelp" class="linkbtn" style="justify-content:center">❓ كيف أحصل على مفتاح مجاني؟</button>
           <button id="testBtn" class="stone btn small">📡 اختبار الاتصال</button>
           <div id="testRes" class="res" aria-live="polite"></div>
-          <div class="lbl">🧠 النموذج: <small>(الأسرع: gemini-2.5-flash-lite)</small></div>
+          <div class="lbl">🧠 النموذج: <small>(الأسرع: gemini-3.1-flash-lite)</small></div>
           <select id="modelSel" class="sinput stone" style="color:#fff">
-            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-            <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash</option>
           </select>
           <button id="delKey" class="linkbtn" style="justify-content:center;color:#f0a8a8">🗝️ حذف المفتاح من هذا الجهاز</button>
         </div>
@@ -709,7 +710,7 @@ function loadSettings(){
   $('#keyIn').value=''; $('#keyIn').type='password'; $('#eyeBtn').textContent='👁️';
   $('#keyIn').placeholder=hasKey()?'المفتاح محفوظ ✓ (الصق مفتاحًا جديدًا لتغييره)':'الصق المفتاح هنا';
   $('#keyState').textContent=hasKey()?'✓ يوجد مفتاح محفوظ على هذا الجهاز فقط':'لا يوجد مفتاح محفوظ بعد';
-  $('#modelSel').value=LS.get(K.model,'gemini-2.5-flash');
+  $('#modelSel').value=curModel();
   $$('#fontSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===LS.get(K.font,'m')));
   setSwitch($('#swMusic'),LS.get(K.music,'1')==='1');
   setSwitch($('#swImg'),LS.get(K.images,'0')==='1');
@@ -728,7 +729,7 @@ function keyHelp(){
 const ERR={
  NOKEY:'لم تُدخل مفتاح Gemini بعد. افتح الإعدادات والصق المفتاح (يمكنك الحصول على مفتاح مجاني من Google AI Studio).',
  BADKEY:'المفتاح غير صحيح أو غير مفعّل. تأكد أنك نسخته كاملًا من Google AI Studio ثم جرّب مجددًا.',
- RATE:'وصلت إلى الحد المجاني للطلبات. انتظر دقيقة ثم أعد المحاولة، أو اختر النموذج الأسرع gemini-2.5-flash-lite من الإعدادات.',
+ RATE:'وصلت إلى الحد المجاني للطلبات. انتظر دقيقة ثم أعد المحاولة، أو اختر النموذج الأسرع gemini-3.1-flash-lite من الإعدادات.',
  OFFLINE:'لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة.',
  NET:'تعذّر الوصول إلى خدمة Gemini. تحقق من اتصالك بالإنترنت (وأوقف أي VPN أو حاجب إعلانات يمنع الاتصال).',
  SERVER:'خدمة Gemini مشغولة حاليًا. أعد المحاولة بعد قليل.',
@@ -741,6 +742,8 @@ const ERR={
 
 /* ================= Gemini ================= */
 const API='https://generativelanguage.googleapis.com/v1beta';
+const OKM=['gemini-3.1-flash-lite','gemini-3.5-flash-lite','gemini-3.5-flash'];
+function curModel(){const m=LS.get(K.model,'');return OKM.includes(m)?m:'gemini-3.1-flash-lite';}
 class GErr extends Error{constructor(code){super(code);this.code=code;}}
 async function callGemini(o){
   const key=o.key||LS.get(K.key,'');
@@ -749,10 +752,9 @@ async function callGemini(o){
   const body={contents:[{role:'user',parts:[{text:o.prompt}]}],generationConfig:{temperature:o.temperature==null?.9:o.temperature,maxOutputTokens:o.maxTokens||3000}};
   if(o.system) body.systemInstruction={parts:[{text:o.system}]};
   if(o.json!==false) body.generationConfig.responseMimeType='application/json';
-  body.generationConfig.thinkingConfig={thinkingBudget:0};
   let res;
   try{
-    res=await fetch(API+'/models/'+(o.model||LS.get(K.model,'gemini-2.5-flash'))+':generateContent',{
+    res=await fetch(API+'/models/'+(o.model||curModel())+':generateContent',{
       method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});
   }catch(e){ throw new GErr(navigator.onLine===false?'OFFLINE':'NET'); }
   if(!res.ok){
@@ -1017,7 +1019,7 @@ function maybeImage(prompt,turn){
   if(LS.get(K.images,'0')!=='1'||imgDisabled||!prompt||!hasKey()) return;
   (async()=>{
     try{
-      const res=await fetch(API+'/models/gemini-2.5-flash-image:generateContent',{method:'POST',
+      const res=await fetch(API+'/models/gemini-3.1-flash-image:generateContent',{method:'POST',
         headers:{'Content-Type':'application/json','x-goog-api-key':LS.get(K.key,'')},
         body:JSON.stringify({contents:[{parts:[{text:'Painted illustration, ancient manuscript style, warm brown and gold tones, no text, no letters: '+prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
       if(!res.ok){ if([400,403,404,429].includes(res.status)) imgDisabled=true; return; }
