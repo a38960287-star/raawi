@@ -777,7 +777,7 @@ function modal(o){
   (o.buttons||[]).forEach(b=>{
     const el=document.createElement('button');
     el.className='stone btn small '+(b.cls||''); el.textContent=b.label;
-    el.onclick=()=>{ const r=b.fn?b.fn():undefined; if(r!==false) closeModal(); };
+    el.onclick=()=>{ const r=b.fn?b.fn():undefined; if(r!==false&&m.contains(box)) closeModal(); };
     box.appendChild(el);
   });
   m.classList.add('open');
@@ -836,7 +836,7 @@ const ERR={
 };
 
 /* ================= Gemini ================= */
-const APP_VER='20261128d';
+const APP_VER='20261128e';
 const API='https://generativelanguage.googleapis.com/v1beta';
 const OKM=['gemini-3.1-flash-lite','gemini-3.5-flash-lite','gemini-3.5-flash'];
 function curModel(){const m=LS.get(K.model,'');return OKM.includes(m)?m:'gemini-3.1-flash-lite';}
