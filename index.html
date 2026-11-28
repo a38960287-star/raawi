@@ -826,6 +826,7 @@ const ERR={
  RATE:'وصلت إلى الحد المجاني للطلبات. انتظر دقيقة ثم أعد المحاولة، أو اختر النموذج الأسرع gemini-3.1-flash-lite من الإعدادات.',
  OFFLINE:'لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة.',
  NET:'تعذّر الوصول إلى خدمة Gemini. تحقق من اتصالك بالإنترنت (وأوقف أي VPN أو حاجب إعلانات يمنع الاتصال).',
+ TIMEOUT:'انتهت مهلة الاتصال بخدمة Gemini (الشبكة بطيئة أو محجوبة، وربما بسبب الـVPN). جرّب تغيير دولة الـVPN (أمريكا أو ألمانيا) أو أوقفه ثم أعد المحاولة.',
  SERVER:'خدمة Gemini مشغولة حاليًا. أعد المحاولة بعد قليل.',
  MODEL:'النموذج المختار غير متاح لمفتاحك. اختر نموذجًا آخر من الإعدادات.',
  SAFETY:'لم يستطع الراوي كتابة هذا المشهد. جرّب قرارًا مختلفًا.',
@@ -835,7 +836,7 @@ const ERR={
 };
 
 /* ================= Gemini ================= */
-const APP_VER='20261128c';
+const APP_VER='20261128d';
 const API='https://generativelanguage.googleapis.com/v1beta';
 const OKM=['gemini-3.1-flash-lite','gemini-3.5-flash-lite','gemini-3.5-flash'];
 function curModel(){const m=LS.get(K.model,'');return OKM.includes(m)?m:'gemini-3.1-flash-lite';}
@@ -854,20 +855,24 @@ async function callGemini(o){
   if(o.system) body.systemInstruction={parts:[{text:o.system}]};
   if(o.json!==false) body.generationConfig.responseMimeType='application/json';
   const want=o.model||curModel();
-  const models=[want].concat(OKM.filter(m=>m!==want));
+  const models=[want].concat(OKM.filter(m=>m!==want)).concat(['gemini-2.5-flash','gemini-2.0-flash','gemini-flash-latest'].filter(m=>m!==want));
   let lastErr=null;
   for(let mi=0;mi<models.length;mi++){
     let netTries=0;
     for(;;){
-      let res;
+      let res; const ac=new AbortController(); const tm=setTimeout(()=>ac.abort(),(o.timeout||30000));
       try{
-        res=await fetch(API+'/models/'+models[mi]+':generateContent',{
+        res=await fetch(API+'/models/'+models[mi]+':generateContent',{signal:ac.signal,
           method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});
+        clearTimeout(tm);
       }catch(e){
+        clearTimeout(tm);
         if(navigator.onLine===false) throw new GErr('OFFLINE');
         netTries++;
-        if(netTries<3){ await sleep(1200*netTries); continue; }
-        const ge=new GErr('NET'); ge.detail=(e&&(e.name+': '+e.message))||'fetch failed'; ge.diag=await diagNet(); throw ge;
+        const timedOut=!!(e&&e.name==='AbortError');
+        if(netTries<3){ setNote((timedOut?'انتهت مهلة الطلب':'تعذّر الاتصال')+'، إعادة المحاولة ('+netTries+' من 2)…'); await sleep(1200*netTries); continue; }
+        if(mi<models.length-1){ setNote('الانتقال إلى النموذج '+models[mi+1]+'…'); lastErr=new GErr(timedOut?'TIMEOUT':'NET'); break; }
+        const ge=new GErr(timedOut?'TIMEOUT':'NET'); ge.detail=(e&&(e.name+': '+e.message))||'fetch failed'; ge.diag=await diagNet(); throw ge;
       }
       if(!res.ok){
         let msg=''; try{const j=await res.json(); msg=(j.error&&j.error.message)||'';}catch(e){}
@@ -878,7 +883,7 @@ async function callGemini(o){
         else if(res.status===404) code='MODEL';
         else if(res.status>=500) code='SERVER';
         const ge=new GErr(code); ge.status=res.status; ge.detail=msg.slice(0,140);
-        if((code==='SERVER'||code==='MODEL')&&mi<models.length-1){ lastErr=ge; break; }
+        if((code==='SERVER'||code==='MODEL'||code==='RATE'||(code==='HTTP'&&res.status===400))&&mi<models.length-1){ lastErr=ge; setNote('الانتقال إلى النموذج '+models[mi+1]+'…'); break; }
         throw ge;
       }
       let data; try{data=await res.json();}catch(e){throw new GErr('EMPTY');}
@@ -893,7 +898,7 @@ async function callGemini(o){
 }
 function errText(e){
   let t=ERR[e.code]||ERR.HTTP;
-  if(e.code==='NET'&&e.diag){
+  if((e.code==='NET'||e.code==='TIMEOUT')&&e.diag){
     if(!e.diag.google) t='لا يوجد اتصال فعلي بالإنترنت من هذا المتصفح. تحقق من الشبكة أو الـVPN.';
     else if(!e.diag.api) t='الإنترنت يعمل لكن الوصول إلى خدمة Gemini محجوب من شبكتك أو الـVPN الحالي. جرّب تغيير دولة الـVPN (مثلًا أمريكا أو ألمانيا) أو افصله مؤقتًا.';
     else t='تعذّر إكمال الطلب إلى Gemini رغم أن الخدمة قابلة للوصول. جرّب إغلاق أي حاجب إعلانات أو تغيير الـVPN.';
