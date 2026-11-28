@@ -836,11 +836,13 @@ const ERR={
 };
 
 /* ================= Gemini ================= */
-const APP_VER='20261128e';
+const APP_VER='20261128f';
 const API='https://generativelanguage.googleapis.com/v1beta';
 const OKM=['gemini-3.1-flash-lite','gemini-3.5-flash-lite','gemini-3.5-flash'];
 function curModel(){const m=LS.get(K.model,'');return OKM.includes(m)?m:'gemini-3.1-flash-lite';}
 class GErr extends Error{constructor(code){super(code);this.code=code;}}
+function cleanKey(k){ return String(k||'').replace(/[^A-Za-z0-9_\-]/g,''); }
+function keyBad(k){ k=String(k||''); return k.length-cleanKey(k).length; }
 async function diagNet(){
   let g=false,a=false;
   try{ await fetch('https://www.gstatic.com/generate_204',{mode:'no-cors',cache:'no-store'}); g=true; }catch(e){}
@@ -848,7 +850,8 @@ async function diagNet(){
   return {google:g,api:a};
 }
 async function callGemini(o){
-  const key=o.key||LS.get(K.key,'');
+  const rawKey=o.key||LS.get(K.key,''); const key=cleanKey(rawKey); const badN=keyBad(rawKey);
+  if(!key) throw new GErr('NOKEY');
   if(!key) throw new GErr('NOKEY');
   if(navigator.onLine===false) throw new GErr('OFFLINE');
   const body={contents:[{role:'user',parts:[{text:o.prompt}]}],generationConfig:{temperature:o.temperature==null?.9:o.temperature,maxOutputTokens:o.maxTokens||3000}};
@@ -872,7 +875,7 @@ async function callGemini(o){
         const timedOut=!!(e&&e.name==='AbortError');
         if(netTries<3){ setNote((timedOut?'انتهت مهلة الطلب':'تعذّر الاتصال')+'، إعادة المحاولة ('+netTries+' من 2)…'); await sleep(1200*netTries); continue; }
         if(mi<models.length-1){ setNote('الانتقال إلى النموذج '+models[mi+1]+'…'); lastErr=new GErr(timedOut?'TIMEOUT':'NET'); break; }
-        const ge=new GErr(timedOut?'TIMEOUT':'NET'); ge.detail=(e&&(e.name+': '+e.message))||'fetch failed'; ge.diag=await diagNet(); throw ge;
+        const ge=new GErr(timedOut?'TIMEOUT':'NET'); ge.detail=(e&&(e.name+': '+e.message))||'fetch failed'; ge.detail+=' | key '+key.length+(badN?(' (+'+badN+' bad chars removed)'):'')+' | '+(navigator.userAgent.match(/OS [\d_]+|Android [\d.]+/)||[''])[0]; ge.diag=await diagNet(); throw ge;
       }
       if(!res.ok){
         let msg=''; try{const j=await res.json(); msg=(j.error&&j.error.message)||'';}catch(e){}
@@ -1461,7 +1464,7 @@ function maybeImage(prompt,turn){
   (async()=>{
     try{
       const res=await fetch(API+'/models/gemini-3.1-flash-image:generateContent',{method:'POST',
-        headers:{'Content-Type':'application/json','x-goog-api-key':LS.get(K.key,'')},
+        headers:{'Content-Type':'application/json','x-goog-api-key':cleanKey(LS.get(K.key,''))},
         body:JSON.stringify({contents:[{parts:[{text:'Painted illustration, ancient manuscript style, warm brown and gold tones, no text, no letters: '+prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
       if(!res.ok){ if([400,403,404,429].includes(res.status)) imgDisabled=true; return; }
       const j=await res.json();
@@ -1779,10 +1782,10 @@ function wire(){
   $('#swDice').onclick=()=>{ const on=LS.get(K.dice,'1')!=='1'; LS.set(K.dice,on?'1':'0'); setSwitch($('#swDice'),on); };
   $('#swTts').onclick=()=>{ const on=LS.get(K.tts,'0')!=='1'; LS.set(K.tts,on?'1':'0'); setSwitch($('#swTts'),on); if(on&&!TTS.ok) toast('جهازك لا يدعم القراءة الصوتية','badt'); };
   $('#btnSave').onclick=()=>{
-    const k=$('#keyIn').value.replace(/\s+/g,'').replace(/^["']|["']$/g,'');
+    const raw=$('#keyIn').value; const k=cleanKey(raw);
     if($('#keyIn').value.trim()){
       if(k.length<20){ toast('المفتاح يبدو قصيرًا، تأكد من نسخه كاملًا','badt'); return; }
-      LS.set(K.key,k);
+      LS.set(K.key,k); if(keyBad(raw)) toast('أُزيلت منه '+keyBad(raw)+' أحرف غير صالحة (مسافات أو رموز مخفية)','good');
     }
     LS.set(K.model,$('#modelSel').value);
     toast('تم الحفظ ✓','good'); Snd.good(); loadSettings();
